@@ -1,0 +1,12 @@
+CUDA_VISIBLE_DEVICES="0" python ./human_t2v.py \
+  --task train \
+  --train_architecture full \
+  --dataset_path /home/yangyiran/data/human \
+  --output_path /home/yangyiran/checkpoint/wan_human \
+  --dit_path "/home/yangyiran/model/Wan2.1-T2V-1.3B/diffusion_pytorch_model.safetensors" \
+  --pose_path "/home/yangyiran/model/posenet/pose_net.pth" \
+  --steps_per_epoch 1000 \
+  --max_epochs 2 \
+  --learning_rate 1e-4 \
+  --accumulate_grad_batches 1 \
+  --use_gradient_checkpointing
