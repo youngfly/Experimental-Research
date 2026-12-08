@@ -10,7 +10,7 @@
 > - 配置与脚本中大量使用 **实验机的绝对路径**（如 `/home/yangyiran`、`/nas`、`/mnt`），迁移到其它机器必须全文替换。
 > - 请在理解原理、自行评估风险的前提下使用；不要将其当作稳定的生产级工具或库。
 
-本目录（`C:\Users\admin\Desktop\research`）按研究方向拆分为若干 **相互独立、可单独运行** 的子项目，便于并行实验与横向对比。根目录本身没有统一的构建系统，需在各自子目录内运行。
+本目录（`C:\Users\admin\Desktop\youngfly\research`）按研究方向拆分为若干 **相互独立、可单独运行** 的子项目，便于并行实验与横向对比；此外还并存一套跨方向共用的 **通用工具集 `tools/`**（服务于各子项目的数据准备与推理，本身不算研究方向）。根目录没有统一的构建系统，需在各自子目录内运行。
 
 ---
 
@@ -23,6 +23,9 @@
 | `Thanos/` | 文生视频 + 音频多模态 | 自研 MLDM（Motion Latent Diffusion Model），文本一次扩散同时生成视频与音频 | 实验性 / WIP |
 | `VideoDistill/` | 视频扩散少步数蒸馏 | 基于 Wan2.1 的少步数（1–4 步）因果流式蒸馏框架，自研 MDMD 多轨迹蒸馏 | 实验性 |
 | `Llm/` | 大模型训练与微调 | 三套 LLM 继续预训练 / SFT / DPO 实验（手写 Tiny-LLM + Qwen2.5 / Qwen3 系列） | 实验性 |
+| `tools/` | **通用工具集**（非研究方向） | 视频训练数据预处理 `data_prepare/` + CV 数据集工具 `cv/` + 文生视频推理 `text2video/` + GPU 压测 `program/` | 已文档化 / 部分验证 |
+
+> `tools/` 不产出论文或模型，是围绕上述方向的**配套工具集**（数据预处理 / 视频推理 / GPU 压测），与五个子项目**并行使用、无代码耦合**，独立成节见下方「6. `tools/`」。
 
 ---
 
@@ -72,6 +75,28 @@
   - `qwen3/`——**Qwen3-0.6B** 继续预训练（数据预处理与训练解耦，PT 用 IndustryCorpus2 / SFT 用 Infinity-Instruct / DPO 用 Infinity-Preference）。
 - 详见 **`Llm/README.md`**。
 
+### 6. `tools/` — 通用工具集（跨方向复用，非研究子项目）
+- 定位：围绕上述研究方向（尤其**视频生成训练数据**）的配套工具集——数据预处理、视频推理、GPU 占用。共 **121 个文件（99 个 `.py` + 15 个 `.sh` + 7 个说明文件）**，按用途分四块、彼此独立；**与五个子项目无代码耦合**（子项目里不 import 它），按需取用即可。
+**四块构成**：
+
+| 模块 | 文件数 | 内容 |
+|---|---|---|
+| `data_prepare/` | 99（顶层 21 个 `.py` + 7 个 `.sh`，其余为共享库 `tools/`） | **视频训练数据预处理**（本工具集主体）：建 meta → 切镜 → 打标 → 打分过滤 → 补帧 |
+| `text2video/` | 15 | `diffusers` / `modelscope` 文生视频·图生视频推理：Wan2.1/2.2、Wan-VACE、HunyuanVideo、LTX、CogVideoX、SkyReelsV2，另有 FLUX+ControlNet 出图 |
+| `cv/` | 3 | CV 数据集工具箱：格式转换（JSON→YOLO、VOC/DOTA XML→COCO）、检测框/分割掩膜可视化、实例数与面积分布统计 |
+| `program/` | 3 | GPU 显存/算力压测（`burn.py`）与批量启停脚本 |
+
+**核心亮点**：
+  - **共享库 `data_prepare/tools/`**（源自 Open-Sora 数据处理链，已本地化）：`datasets/`（meta 增删改查"瑞士军刀"）、`caption/`（LLaVA-1.6 / PLLaVA-13B / GPT-4V 打标 + 运镜 8 类分类）、`scene_cut/`（PySceneDetect `AdaptiveDetector` 切镜切片）、`scoring/`（CLIP 美学、UniMatch 光流、DBNet++ 文字密度、CLIP 图文匹配四路打分）、`frame_interpolation/`（AMT 补帧）。
+  - **统一以 meta CSV / `parquet.gzip` 承载**全流程：`path`(必需) + `text` / `num_frames` / `width` / `height` / `aes` / `flow` / `match` / `cmotion`，各环节可串成流水线（`a_dp.sh` / `a_tag_label.sh` / `flow.sh` / `vbench.sh`）。
+  - **两轮合并重构**：35 个历史脚本 → 21 个规范脚本，每个文件 docstring 顶部记录"替代了谁 + 用什么参数可精确复现旧行为"。
+  - **验证状态**：`cv/` 3 个模块已逐项功能验证并修复 4 处真实缺陷；`data_prepare/` 合并后做过等价性测试、全部 `py_compile` 通过；`text2video/` 与 `program/` 仅代码阅读与文档化，**未跑推理**。
+**⚠️ 使用前必看**：
+  - `data_prepare/analysis_ds.py` **写死 AppId / AppSecret**、`upload.py` **写死 ModelScope 访问令牌**（具备写权限）→ 不要公开提交，改环境变量注入。
+  - `data_prepare/time.py` 与标准库 `time` 同名，在同目录运行其它脚本可能遮蔽标准库；`paddle_ocr_test.py` 有未定义变量、运行必崩。
+  - 大量硬编码绝对路径（`/home/yangyiran/...`、`/nas/...`），换机器需替换。
+- 详见 **`tools/README.md`**（含逐脚本 CLI 速查、参数表、依赖清单与完整已知问题）。
+
 ---
 
 ## 公共依赖（建议各自隔离）
@@ -85,6 +110,7 @@
 - `DWPose` 相关（`PosFusion/dwpose_utils` 已内置）
 - `torchao`（VideoDistill 的 FP8 / 量化）、`omegaconf`（VideoDistill 配置）
 - 特定模型权重需自行从 HuggingFace / ModelScope 下载
+- `tools/` 的依赖按模块差异很大（`cv/` 只需 opencv，`data_prepare/` 需 ffmpeg + torch + vbench + paddleocr，`text2video/` 需 diffusers），详见 `tools/README.md` §6
 
 > ⚠️ 子项目中大量使用了 `/home/yangyiran/...`、`/nas/...`、`/mnt/...` 等 **硬编码绝对路径**，迁移到其他机器时需替换为本地路径。
 
@@ -92,8 +118,8 @@
 
 ## 目录约定与注意
 
-- 各子项目相对独立，均已配有各自 `README.md`（`PosFusion/`、`STP/`、`Thanos/`、`VideoDistill/`、`Llm/`），深入细节请查阅对应子目录；本文件是面向 **整个 `research` 工作区** 的总览。
-- 根目录无统一 `.git`；各子目录可能带有各自的 git 历史（注意 `._*` 为 macOS 资源 fork 文件，可忽略）。
+- 各子项目相对独立，均已配有各自 `README.md`（`PosFusion/`、`STP/`、`Thanos/`、`VideoDistill/`、`Llm/`、`tools/`），深入细节请查阅对应子目录；本文件是面向 **整个 `research` 工作区** 的总览。
+- 根目录是**单一 git 仓库**（remote：`youngfly/Experimental-Research`），五个子项目与 `tools/` 同属一本仓库，**没有嵌套子仓库/子模块**；`__pycache__/`、`.workbuddy/`、macOS 的 `._*` 资源文件已在 `.gitignore` 中忽略。
 - 实验产物（checkpoint、logs、生成的 `*.mp4` / `*.wav` / `*.pt`）多落在各子目录内，注意磁盘占用。
 - 显存：视频类项目通常需 **24GB 起**；Thanos / VideoDistill 部分配置需 **40GB+**（VideoDistill 内置动态 offload 可降需求）。
 - 新增研究方向请开独立子目录并自带 `README.md`，再在上方「子项目一览」表中登记。
