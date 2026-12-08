@@ -92,7 +92,7 @@
   - **两轮合并重构**：35 个历史脚本 → 21 个规范脚本，每个文件 docstring 顶部记录"替代了谁 + 用什么参数可精确复现旧行为"。
   - **验证状态**：`cv/` 3 个模块已逐项功能验证并修复 4 处真实缺陷；`data_prepare/` 合并后做过等价性测试、全部 `py_compile` 通过；`text2video/` 与 `program/` 仅代码阅读与文档化，**未跑推理**。
 **⚠️ 使用前必看**：
-  - `data_prepare/analysis_ds.py` **写死 AppId / AppSecret**、`upload.py` **写死 ModelScope 访问令牌**（具备写权限）→ 不要公开提交，改环境变量注入。
+  - `data_prepare/analysis_ds.py`（AppId / AppSecret）与 `upload.py`（ModelScope 访问令牌，具备写权限）**在公开版本中已脱敏为占位符**，内网地址由 `DEEPSEEK_HOST` / `UPLOAD_DIR` 环境变量注入；使用前自行填入，**不要把真实凭据提交回仓库**。
   - `data_prepare/time.py` 与标准库 `time` 同名，在同目录运行其它脚本可能遮蔽标准库；`paddle_ocr_test.py` 有未定义变量、运行必崩。
   - 大量硬编码绝对路径（`/home/yangyiran/...`、`/nas/...`），换机器需替换。
 - 详见 **`tools/README.md`**（含逐脚本 CLI 速查、参数表、依赖清单与完整已知问题）。

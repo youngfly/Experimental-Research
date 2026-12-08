@@ -78,8 +78,8 @@ tools/
 | `evaluate.py` | VBench 视频质量评测入口（分布式） | `--videos_path` | `--output_path` 下结果 JSON | torch,vbench | — |
 | `step.py` | 端到端评测编排：合成 prompt → 调 `evaluate.py` → 加权汇总分数 | 视频目录 + `_en.txt` | `video_prompt_map.json`、`evaluation_results/` | os,subprocess | — |
 | `paddle_ocr_test.py` | PaddleOCR 逐帧识别视频下 1/3 字幕区 | 单个 mp4 | 控制台 | paddleocr,cv2 | ⚠ 含未定义变量 bug |
-| `upload.py` | 上传本地目录到 ModelScope 数据集仓库 `learnai2/video-ai` | 本地目录 | 远端 repo | modelscope | ⚠ 含写死 token |
-| `analysis_ds.py` | 批量调内网 DeepSeek 接口抽 `camera_movement/style/context` 三字段（断点续跑） | `*_en.txt` 目录 | `result.json` | requests | ⚠ 含写死 AppSecret |
+| `upload.py` | 上传本地目录到 ModelScope 数据集仓库 `learnai2/video-ai` | 本地目录 | 远端 repo | modelscope | ⚠ token 为占位符，需自行填入 |
+| `analysis_ds.py` | 批量调内网 DeepSeek 接口抽 `camera_movement/style/context` 三字段（断点续跑） | `*_en.txt` 目录 | `result.json` | requests | ⚠ 凭据为占位符，需自行填入 |
 | `analysis_keyword.py` | 对 GMRW 的 context 做英文分词统计 Top-100 高频词 | `result.json` | `top_100_keywords_GMRW.txt` | nltk | — |
 | `analysis_result.py` | 统计 `camera_movement`/`style` 词频并出榜 + 条形图 | `result.json` | `*.txt`/`.png` | matplotlib | — |
 | `analysis_context.py` | 用关键词表给 context 打分，取 Top-100 两种格式 | 关键词表 + `result.json` | `top_100_contexts*.txt` | json | — |
@@ -172,8 +172,8 @@ python filename_stats.py --dir DIR --mode list-all --output file_list.txt
 
 | 脚本 | 风险 | 建议 |
 |---|---|---|
-| `analysis_ds.py` | 第 12–13 行**写死 AppId / AppSecret**，且 URL 内嵌一套预先算好的 Signature；`AppSecret` 实际未参与签名计算 | 改环境变量注入，避免泄露 |
-| `upload.py` | 第 3 行**写死 ModelScope `ms-` 访问令牌**并立即 `api.login()`（具备写权限） | 改 `os.environ` 或 ModelScope CLI 登录态 |
+| `analysis_ds.py` | 原先第 12–13 行**写死 AppId / AppSecret**、URL 内嵌预计算 Signature；**现已脱敏**：`AppId` / `AppSecret` 为占位符 `xxxx`，内网地址改由环境变量 `DEEPSEEK_HOST` 注入（默认 `127.0.0.1:8080`） | 运行前填入凭据并 `export DEEPSEEK_HOST=<网关地址>` |
+| `upload.py` | 原先第 3 行**写死 ModelScope `ms-` 访问令牌**并立即 `api.login()`（具备写权限）；**现已脱敏**：`YOUR_ACCESS_TOKEN` 为占位符 `xxxxxx`，本地目录改由 `UPLOAD_DIR` 注入（默认 `./video`） | 运行前填入 token，或改用 ModelScope CLI 登录态 |
 | `paddle_ocr_test.py` | `ocr_detection()` 末尾 `return results_ocr, results_time, results_frame`，但三变量**从未定义**（仅 `print`），运行时必抛 `NameError` | 函数开头初始化三个空列表并在分支内 append |
 | `time.py` | 文件名与 stdlib `time` 同名，根目录运行含 `import time` 的脚本时**会遮蔽标准库**导致 `AttributeError` | 重命名为 `video_duration_stat.py` |
 | `analysis_result.py` / `data_check.py` / `txt_sample.py` / `dataset_analysis.py` / `compare.py` | **无 `__main__` 保护**，模块顶层直接执行业务逻辑，`import` 即触发读写 | 加 `if __name__ == "__main__":` |
@@ -308,7 +308,7 @@ pip install torch
 
 ### 通用
 1. **大量硬编码路径**：多数脚本内置本机路径（如 `/home/yangyiran/...`、`D:\code\...`），直接 `python xxx.py` 会沿用；新机器请传入实际路径或改默认值。
-2. **凭据安全**：`analysis_ds.py`（AppSecret）、`upload.py`（ModelScope token）含写死凭据，切勿提交到公开仓库（见 §2.6）。
+2. **凭据安全**：`analysis_ds.py`（AppId / AppSecret）、`upload.py`（ModelScope token）在公开版本中**已脱敏为占位符**，内网地址分别由 `DEEPSEEK_HOST` / `UPLOAD_DIR` 环境变量注入；使用前请自行填入凭据，**不要把自己的真实凭据提交回仓库**（见 §2.6）。
 
 ### data_prepare
 3. `time.py` 文件名与 stdlib 冲突，根目录运行其他脚本时可能 `AttributeError`（见 §2.6）。
